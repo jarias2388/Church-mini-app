@@ -47,6 +47,29 @@
   dialog label { display:block; font-size:.85rem; color:var(--muted); margin:10px 0 4px; }
   dialog input, dialog select { width:100%; }
   .row { display:flex; gap:8px; margin-top:16px; justify-content:flex-end; }
+  .tab.active.service { background:#2f9e44; color:#fff; }
+  body.service section.key h2 { background:#e6f6ea; }
+  .tab .n { font-weight:500; opacity:.85; }
+  .pl { background:var(--card); border-radius:12px; padding:12px; margin-bottom:14px; box-shadow:0 1px 3px rgba(0,0,0,.06); }
+  .pl .meta { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+  .pl .meta input[type=text] { flex:2; min-width:150px; }
+  .pl .meta input[type=date] { flex:1; min-width:130px; padding:10px; border:1px solid var(--line); border-radius:8px; font:inherit; }
+  ol#plist { list-style:none; margin:0; padding:0; min-height:56px; border:2px dashed var(--line); border-radius:10px; counter-reset:n; }
+  ol#plist.over { border-color:#2f9e44; background:#f1fbf3; }
+  #plist li { counter-increment:n; background:#fff; cursor:grab; border-bottom:1px solid var(--line); position:relative; }
+  #plist li::before { content:counter(n); width:22px; height:22px; border-radius:50%; background:#2f9e44; color:#fff; font-size:.8rem; display:flex; align-items:center; justify-content:center; flex:none; }
+  #plist li.dragging { opacity:.4; }
+  #plist li.before { box-shadow:inset 0 3px 0 #2f9e44; }
+  #plist li.after { box-shadow:inset 0 -3px 0 #2f9e44; }
+  #plist .empty-hint { padding:16px; color:var(--muted); text-align:center; font-style:italic; border:0; cursor:default; }
+  #plist .empty-hint::before { display:none; }
+  .badge { font-size:.75rem; font-weight:700; padding:2px 8px; border-radius:999px; background:#eef0f6; color:var(--muted); }
+  .badge.fast { background:#fff1e6; color:var(--fast); } .badge.slow { background:#e7f1fc; color:var(--slow); }
+  .pick li { cursor:grab; }
+  .pick li.in { opacity:.45; }
+  .add-btn { border:0; border-radius:6px; background:#e6f6ea; color:#2f9e44; font-weight:700; padding:6px 12px; }
+  .add-btn[disabled] { background:#eef0f6; color:var(--muted); }
+  .sub { margin:14px 4px 6px; font-weight:700; color:var(--muted); }
   footer { text-align:center; color:var(--muted); font-size:.8rem; padding:20px; }
 </style>
 </head>
@@ -56,10 +79,30 @@
   <div class="tabs">
     <button class="tab fast active" data-tempo="fast">Rápidas</button>
     <button class="tab slow" data-tempo="slow">Lentas</button>
+    <button class="tab service" data-tempo="service">Servicio <span class="n" id="plCount"></span></button>
   </div>
 </header>
 
 <main>
+  <div id="serviceView" hidden>
+    <div class="pl">
+      <div class="meta">
+        <input type="text" id="plName" placeholder="Service name (e.g. Sunday morning)" autocomplete="off">
+        <input type="date" id="plDate">
+      </div>
+      <ol id="plist"></ol>
+      <div class="bar" style="margin:10px 0 0">
+        <button class="btn ghost" id="plCopy">Copy as text</button>
+        <button class="btn danger" id="plClear">Clear playlist</button>
+      </div>
+    </div>
+    <div class="bar">
+      <input type="search" id="plSearch" placeholder="Search all songs to add…">
+    </div>
+    <div class="pick" id="pick"></div>
+  </div>
+
+  <div id="browser">
   <form class="add" id="addForm">
     <input type="text" id="newTitle" placeholder="Add a song title…" required autocomplete="off">
     <select id="newKey"></select>
@@ -75,6 +118,7 @@
 
   <nav class="keybar" id="keybar"></nav>
   <div id="lists"></div>
+  </div>
 </main>
 
 <footer>Songs save automatically on this device. Use Backup to keep a copy or move to another device.</footer>
@@ -103,6 +147,19 @@ const KEYS = ["C","C#/Db","D","D#/Eb","E","F","F#/Gb","G","G#/Ab","A","A#/Bb","B
 const STORE = "worshipSongs.v1";
 let songs = load();
 let tempo = "fast";
+const PL_STORE = "worshipPlaylist.v1";
+let playlist = (() => { try { return JSON.parse(localStorage.getItem(PL_STORE)) || {name:"", date:"", ids:[]}; } catch { return {name:"", date:"", ids:[]}; } })();
+function savePl() { localStorage.setItem(PL_STORE, JSON.stringify(playlist)); }
+const inPl = id => playlist.ids.includes(id);
+function addToPl(id, at) {
+  if (inPl(id)) return;
+  if (at === undefined || at > playlist.ids.length) at = playlist.ids.length;
+  playlist.ids.splice(at, 0, id); savePl(); render();
+}
+function movePl(from, to) { // `to` is an insertion index in the original list
+  const [id] = playlist.ids.splice(from, 1);
+  playlist.ids.splice(to > from ? to - 1 : to, 0, id); savePl(); render();
+}
 let editingId = null;
 
 function load() {
@@ -120,6 +177,11 @@ fillKeys($("#newKey")); fillKeys($("#editKey"));
 function render() {
   document.body.className = tempo;
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tempo === tempo));
+  playlist.ids = playlist.ids.filter(id => songs.some(s => s.id === id));
+  $("#plCount").textContent = playlist.ids.length ? `(${playlist.ids.length})` : "";
+  const isSvc = tempo === "service";
+  $("#serviceView").hidden = !isSvc; $("#browser").hidden = isSvc;
+  if (isSvc) return renderService();
   const q = $("#search").value.trim().toLowerCase();
   const list = songs.filter(s => s.tempo === tempo && (!q || s.title.toLowerCase().includes(q)));
   $("#keybar").innerHTML = KEYS.map((k,i) => {
@@ -130,7 +192,7 @@ function render() {
     const items = list.filter(s => s.key === k).sort(byTitle);
     if (q && !items.length) return "";
     const body = items.length
-      ? `<ul>${items.map(s => `<li><span class="title">${esc(s.title)}</span><span class="act"><button data-edit="${s.id}">Edit</button><button class="del" data-del="${s.id}">✕</button></span></li>`).join("")}</ul>`
+      ? `<ul>${items.map(s => `<li draggable="true" data-song="${s.id}"><span class="title">${esc(s.title)}</span><span class="act"><button class="add-btn" data-pl="${s.id}" ${inPl(s.id) ? "disabled" : ""}>${inPl(s.id) ? "✓" : "+ Servicio"}</button><button data-edit="${s.id}">Edit</button><button class="del" data-del="${s.id}">✕</button></span></li>`).join("")}</ul>`
       : `<div class="none">No songs yet</div>`;
     return `<section class="key" id="key-${i}"><h2>Key of ${esc(k)}<span class="count">${items.length} song${items.length===1?"":"s"}</span></h2>${body}</section>`;
   }).join("");
@@ -163,9 +225,76 @@ $("#lists").onclick = e => {
     $("#editDlg").showModal();
   } else if (del) {
     const s = songs.find(x => x.id === del.dataset.del);
-    if (confirm(`Remove "${s.title}"?`)) { songs = songs.filter(x => x !== s); save(); render(); }
+    if (confirm(`Remove "${s.title}"?`)) { songs = songs.filter(x => x !== s); playlist.ids = playlist.ids.filter(i => i !== s.id); save(); savePl(); render(); }
   }
 };
+
+const keyIdx = k => KEYS.indexOf(k);
+function renderService() {
+  if (document.activeElement !== $("#plName")) $("#plName").value = playlist.name || "";
+  $("#plDate").value = playlist.date || "";
+  const byId = Object.fromEntries(songs.map(s => [s.id, s]));
+  $("#plist").innerHTML = playlist.ids.length
+    ? playlist.ids.map((id,i) => { const s = byId[id]; return `<li draggable="true" data-idx="${i}"><span class="title">${esc(s.title)}</span><span class="badge ${s.tempo}">${esc(s.key)}</span><span class="act"><button data-up="${i}" ${i===0?"disabled":""}>▲</button><button data-down="${i}" ${i===playlist.ids.length-1?"disabled":""}>▼</button><button class="del" data-rm="${i}">✕</button></span></li>`; }).join("")
+    : `<li class="empty-hint">Drag songs here, or tap “+ Add” on a song below.</li>`;
+  const q = $("#plSearch").value.trim().toLowerCase();
+  const pick = t => songs.filter(s => s.tempo === t && (!q || s.title.toLowerCase().includes(q)))
+    .sort((a,b) => keyIdx(a.key) - keyIdx(b.key) || byTitle(a,b));
+  $("#pick").innerHTML = [["fast","Rápidas"],["slow","Lentas"]].map(([t,label]) => {
+    const items = pick(t);
+    return `<div class="sub">${label}</div><section class="key"><ul>${items.length ? items.map(s => `<li class="${inPl(s.id)?"in":""}" draggable="${!inPl(s.id)}" data-song="${s.id}"><span class="title">${esc(s.title)}</span><span class="badge ${s.tempo}">${esc(s.key)}</span><span class="act"><button class="add-btn" data-pl="${s.id}" ${inPl(s.id)?"disabled":""}>${inPl(s.id)?"✓":"+ Add"}</button></span></li>`).join("") : `<div class="none">No songs</div>`}</ul></section>`;
+  }).join("");
+}
+
+$("#plName").oninput = e => { playlist.name = e.target.value; savePl(); };
+$("#plDate").onchange = e => { playlist.date = e.target.value; savePl(); };
+$("#plSearch").oninput = render;
+$("#plClear").onclick = () => { if (playlist.ids.length && confirm("Clear this playlist?")) { playlist.ids = []; savePl(); render(); } };
+$("#plCopy").onclick = async () => {
+  const byId = Object.fromEntries(songs.map(s => [s.id, s]));
+  const head = [playlist.name, playlist.date].filter(Boolean).join(" – ");
+  const text = (head ? head + "\n" : "") + playlist.ids.map((id,i) => `${i+1}. ${byId[id].title} (${byId[id].key})`).join("\n");
+  try { await navigator.clipboard.writeText(text); alert("Copied!"); } catch { prompt("Copy this:", text); }
+};
+
+// click handlers: add to playlist from any song list; reorder/remove in playlist
+document.addEventListener("click", e => {
+  const add = e.target.closest("[data-pl]");
+  if (add) return addToPl(add.dataset.pl);
+  const up = e.target.closest("[data-up]"), dn = e.target.closest("[data-down]"), rm = e.target.closest("[data-rm]");
+  if (up) { const i = +up.dataset.up; movePl(i, i - 1); }
+  else if (dn) { const i = +dn.dataset.down; movePl(i, i + 2); }
+  else if (rm) { playlist.ids.splice(+rm.dataset.rm, 1); savePl(); render(); }
+});
+
+// drag & drop: songs -> playlist, and reordering within the playlist
+let drag = null;
+document.addEventListener("dragstart", e => {
+  const li = e.target.closest("li[draggable=true]"); if (!li) return;
+  drag = li.dataset.idx !== undefined ? {move: +li.dataset.idx} : {add: li.dataset.song};
+  e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", "x");
+  li.classList.add("dragging");
+});
+document.addEventListener("dragend", () => { drag = null; document.querySelectorAll(".dragging,.over,.before,.after").forEach(x => x.classList.remove("dragging","over","before","after")); });
+function dropIndex(e) {
+  const li = e.target.closest("#plist li[data-idx]");
+  if (!li) return playlist.ids.length;
+  const r = li.getBoundingClientRect();
+  return +li.dataset.idx + (e.clientY > r.top + r.height / 2 ? 1 : 0);
+}
+$("#plist").addEventListener("dragover", e => {
+  if (!drag) return; e.preventDefault();
+  document.querySelectorAll("#plist .before,#plist .after").forEach(x => x.classList.remove("before","after"));
+  $("#plist").classList.add("over");
+  const li = e.target.closest("#plist li[data-idx]");
+  if (li) { const r = li.getBoundingClientRect(); li.classList.add(e.clientY > r.top + r.height/2 ? "after" : "before"); }
+});
+$("#plist").addEventListener("dragleave", e => { if (!$("#plist").contains(e.relatedTarget)) $("#plist").classList.remove("over"); });
+$("#plist").addEventListener("drop", e => {
+  if (!drag) return; e.preventDefault();
+  const at = dropIndex(e), d = drag; drag = null;
+  if (d.move !== undefined) movePl(d.move, at); else addToPl(d.add, at);
+});
 
 $("#editCancel").onclick = () => $("#editDlg").close();
 $("#editForm").onsubmit = () => {
@@ -180,7 +309,7 @@ $("#editForm").onsubmit = () => {
 };
 
 $("#exportBtn").onclick = () => {
-  const blob = new Blob([JSON.stringify(songs, null, 2)], {type:"application/json"});
+  const blob = new Blob([JSON.stringify({songs, playlist}, null, 2)], {type:"application/json"});
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = "worship-songs-" + new Date().toISOString().slice(0,10) + ".json";
@@ -190,11 +319,15 @@ $("#importBtn").onclick = () => $("#importFile").click();
 $("#importFile").onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   try {
-    const data = JSON.parse(await f.text());
+    const raw = JSON.parse(await f.text());
+    const data = Array.isArray(raw) ? raw : raw.songs;
     if (!Array.isArray(data) || !data.every(s => s.title && KEYS.includes(s.key) && (s.tempo==="fast"||s.tempo==="slow"))) throw 0;
     if (!confirm(`Replace your current list with ${data.length} songs from this backup?`)) return;
     songs = data.map(s => ({ id: s.id || uid(), title: s.title, key: s.key, tempo: s.tempo }));
-    save(); render();
+    save();
+    const pl = !Array.isArray(raw) && raw.playlist;
+    playlist = pl && Array.isArray(pl.ids) ? {name: pl.name || "", date: pl.date || "", ids: pl.ids} : {name:"", date:"", ids:[]};
+    savePl(); render();
   } catch { alert("That file isn't a valid song backup."); }
   e.target.value = "";
 };
