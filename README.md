@@ -2,7 +2,7 @@
 
 A single-file app (`index.html`) for organizing worship songs.
 
-- ****Rápidas** (fast) and **Lentas** (slow) tabs
+- **Rápidas** (fast) and **Lentas** (slow) tabs
 - Songs grouped by key (C, C#/Db, D … B), alphabetized within each key
 - Add songs, remove them (✕), or **Edit** to rename, change the key, or move between Rápidas/Lentas
 - Search, jump-to-key chips, and Backup/Restore (JSON file)
