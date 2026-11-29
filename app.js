@@ -119,3 +119,15 @@
     });
   });
 })();
+
+// Remove the worship app's offline helper from phones that opened it at this address
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.getRegistrations().then(function (regs) {
+    regs.forEach(function (r) { r.unregister(); });
+  }).catch(function () {});
+}
+if (window.caches) {
+  caches.keys().then(function (keys) {
+    keys.forEach(function (k) { if (k.indexOf("worship-songs") === 0) caches.delete(k); });
+  }).catch(function () {});
+}
