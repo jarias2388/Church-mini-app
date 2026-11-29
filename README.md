@@ -31,8 +31,8 @@ When you change any file, bump `CACHE` in `sw.js` (e.g. `worship-songs-v2`) so p
 Songs and the service playlist are stored in a Firebase Firestore database (project `ipb-songs`),
 so a change on one device shows up on every device automatically.
 
-- **Viewers** (anyone with the link) can only **add** songs: title, key, and Rápidas/Lentas.
+- **Viewers** (anyone with the link) can **add** songs (title, key, Rápidas/Lentas) and can **edit or delete the songs their own device added**. They cannot touch other songs or the Service playlist.
 - **Host** (signs in with the "Host sign-in" link at the bottom) can edit, move, delete, build the Service playlist and Restore backups.
 - The rules that enforce this live in the Firebase console (Firestore Database → Rules); `firestore.rules` is the copy to paste there.
   Replace `YOUR_EMAIL` with the host email (lowercase) before publishing.
-- Authentication → Sign-in method → **Email/Password** must be enabled, and the host account created under Authentication → Users.
+- Authentication → Sign-in method → **Email/Password** and **Anonymous** must both be enabled, and the host account created under Authentication → Users.

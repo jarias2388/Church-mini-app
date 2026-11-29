@@ -187,7 +187,9 @@ const KEYS = ["C","C#/Db","D","D#/Eb","E","F","F#/Gb","G","G#/Ab","A","A#/Bb","B
 const HOST_KEY = "ipbHostUid", MIGRATED_KEY = "ipbMigrated";
 let songs = [], songsLoaded = false;
 let playlist = {name:"", date:"", ids:[]};
-let tempo = "fast", isHost = false, cloud = null, editingId = null;
+let tempo = "fast", isHost = false, cloud = null, editingId = null, uid = null;
+// Host can change any song; a viewer can change only the songs this device added.
+const canEdit = s => isHost || (!!uid && s.addedBy === uid);
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -250,7 +252,7 @@ function render() {
     const items = list.filter(s => s.key === k).sort(byTitle);
     if (q && !items.length) return "";
     const body = items.length
-      ? `<ul>${items.map(s => `<li draggable="${isHost}" data-song="${s.id}"><span class="title">${esc(s.title)}</span><span class="act"><button class="add-btn host-only" data-pl="${s.id}" ${inPl(s.id) ? "disabled" : ""}>${inPl(s.id) ? "✓" : "+ Service"}</button><button class="host-only" data-edit="${s.id}">Edit</button><button class="del host-only" data-del="${s.id}">✕</button></span></li>`).join("")}</ul>`
+      ? `<ul>${items.map(s => `<li draggable="${isHost}" data-song="${s.id}"><span class="title">${esc(s.title)}</span><span class="act"><button class="add-btn host-only" data-pl="${s.id}" ${inPl(s.id) ? "disabled" : ""}>${inPl(s.id) ? "✓" : "+ Service"}</button>${canEdit(s) ? `<button data-edit="${s.id}">Edit</button><button class="del" data-del="${s.id}">✕</button>` : ""}</span></li>`).join("")}</ul>`
       : `<div class="none">No songs yet</div>`;
     return `<section class="key" id="key-${i}"><h2>Key of ${esc(k)}<span class="count">${items.length} song${items.length===1?"":"s"}</span></h2>${body}</section>`;
   }).join("");
@@ -287,13 +289,14 @@ $("#search").oninput = render;
 $("#addForm").onsubmit = e => {
   e.preventDefault();
   if (!needCloud()) return;
+  if (!uid) { alert("Still connecting — please try again in a moment."); return; }
   const title = $("#newTitle").value.trim().slice(0, 100);
   if (!title) return;
   const key = $("#newKey").value;
   if (songs.some(s => s.tempo === tempo && s.key === key && s.title.toLowerCase() === title.toLowerCase())) {
     alert(`"${title}" is already in ${key} (${tempo === "fast" ? "Rápidas" : "Lentas"}).`); return;
   }
-  cloud.fs.addDoc(cloud.songsCol, { title, key, tempo, createdAt: cloud.fs.serverTimestamp() })
+  cloud.fs.addDoc(cloud.songsCol, { title, key, tempo, addedBy: uid, createdAt: cloud.fs.serverTimestamp() })
     .catch(err => fail(`Couldn't save "${title}". Please try again.`, err));
   $("#newTitle").value = "";
   $("#newTitle").focus();
@@ -301,25 +304,25 @@ $("#addForm").onsubmit = e => {
 
 // ---------- host-only: edit / delete ----------
 $("#lists").onclick = e => {
-  if (!isHost || !needCloud()) return;
+  if (!needCloud()) return;
   const ed = e.target.closest("[data-edit]"), del = e.target.closest("[data-del]");
   if (ed) {
-    const s = songs.find(x => x.id === ed.dataset.edit); if (!s) return;
+    const s = songs.find(x => x.id === ed.dataset.edit); if (!s || !canEdit(s)) return;
     editingId = s.id;
     $("#editTitle").value = s.title; $("#editKey").value = s.key; $("#editTempo").value = s.tempo;
     $("#editDlg").showModal();
   } else if (del) {
-    const s = songs.find(x => x.id === del.dataset.del); if (!s) return;
+    const s = songs.find(x => x.id === del.dataset.del); if (!s || !canEdit(s)) return;
     if (confirm(`Remove "${s.title}"?`)) {
       cloud.fs.deleteDoc(cloud.fs.doc(cloud.db, "songs", s.id)).catch(err => fail("Couldn't remove that song.", err));
-      playlist.ids = liveIds().filter(i => i !== s.id); savePl();
+      if (isHost) { playlist.ids = liveIds().filter(i => i !== s.id); savePl(); }
     }
   }
 };
 $("#editCancel").onclick = () => $("#editDlg").close();
 $("#editForm").onsubmit = () => {
-  if (!isHost || !needCloud()) return;
-  const s = songs.find(x => x.id === editingId); if (!s) return;
+  if (!needCloud()) return;
+  const s = songs.find(x => x.id === editingId); if (!s || !canEdit(s)) return;
   const data = { title: $("#editTitle").value.trim().slice(0, 100) || s.title, key: $("#editKey").value, tempo: $("#editTempo").value };
   cloud.fs.updateDoc(cloud.fs.doc(cloud.db, "songs", s.id), data).catch(err => fail("Couldn't save that change.", err));
   tempo = data.tempo; // follow the song if it moved lists
@@ -395,7 +398,7 @@ function importSongs(data, pl) {
     const k = sig(s);
     if (have.has(k)) { if (s.id) idMap[s.id] = have.get(k); continue; }
     const ref = cloud.fs.doc(cloud.songsCol);
-    cloud.fs.setDoc(ref, { title: s.title.slice(0,100), key: s.key, tempo: s.tempo, createdAt: cloud.fs.serverTimestamp() })
+    cloud.fs.setDoc(ref, { title: s.title.slice(0,100), key: s.key, tempo: s.tempo, addedBy: uid, createdAt: cloud.fs.serverTimestamp() })
       .catch(err => fail("Some songs couldn't be saved.", err));
     have.set(k, ref.id); if (s.id) idMap[s.id] = ref.id; added++;
   }
@@ -450,7 +453,13 @@ $("#loginForm").onsubmit = async e => {
   } catch { $("#loginErr").textContent = "Wrong email or password."; }
 };
 async function checkHost(user) {
-  if (!user) { isHost = false; localStorage.removeItem(HOST_KEY); updateAuthUI(); render(); return; }
+  uid = user ? user.uid : null;
+  if (!user) { // nobody signed in: give this device a private anonymous identity (lets it fix its own songs)
+    isHost = false; localStorage.removeItem(HOST_KEY); updateAuthUI(); render();
+    try { await cloud.authM.signInAnonymously(cloud.auth); } catch (err) { console.error(err); setStatus("Couldn't start. Please reload."); }
+    return;
+  }
+  if (user.isAnonymous) { isHost = false; updateAuthUI(); render(); return; }
   try {
     await cloud.fs.getDoc(cloud.fs.doc(cloud.db, "host", "check")); // only the host is allowed to read this
     isHost = true; localStorage.setItem(HOST_KEY, user.uid);

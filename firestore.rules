@@ -5,18 +5,34 @@ service cloud.firestore {
     // Only the host: signed in with the host's email address.
     // Replace YOUR_EMAIL with the host email, all lowercase, when pasting into the Firebase console.
     function isHost() {
-      return request.auth != null && request.auth.token.email == 'YOUR_EMAIL';
+      return request.auth != null && request.auth.token.get('email', '') == 'YOUR_EMAIL';
+    }
+
+    // Every device gets an anonymous sign-in, so a viewer is recognised as the person who added a song.
+    function validSong(d) {
+      return d.title is string && d.title.size() > 0 && d.title.size() <= 100
+          && d.key in ['C','C#/Db','D','D#/Eb','E','F','F#/Gb','G','G#/Ab','A','A#/Bb','B']
+          && d.tempo in ['fast','slow'];
     }
 
     match /songs/{id} {
       allow read: if true;                                // everyone sees the songs
-      allow create: if request.resource.data.keys().hasOnly(['title','key','tempo','createdAt'])
-                    && request.resource.data.title is string
-                    && request.resource.data.title.size() > 0
-                    && request.resource.data.title.size() <= 100
-                    && request.resource.data.key in ['C','C#/Db','D','D#/Eb','E','F','F#/Gb','G','G#/Ab','A','A#/Bb','B']
-                    && request.resource.data.tempo in ['fast','slow'];   // viewers may only ADD valid songs
-      allow update, delete: if isHost();                  // only the host edits or removes
+
+      // Anyone (signed in anonymously) may add a valid song, recorded as theirs.
+      allow create: if request.auth != null
+                    && request.resource.data.keys().hasOnly(['title','key','tempo','addedBy','createdAt'])
+                    && request.resource.data.addedBy == request.auth.uid
+                    && validSong(request.resource.data);
+
+      // The host can change or remove any song. A viewer can change or remove only songs they added.
+      allow update: if isHost()
+                    || (request.auth != null
+                        && resource.data.addedBy == request.auth.uid
+                        && request.resource.data.addedBy == resource.data.addedBy
+                        && request.resource.data.keys().hasOnly(['title','key','tempo','addedBy','createdAt'])
+                        && validSong(request.resource.data));
+      allow delete: if isHost()
+                    || (request.auth != null && resource.data.addedBy == request.auth.uid);
     }
 
     match /meta/playlist {
