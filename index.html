@@ -5,65 +5,66 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>IPB Songs</title>
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#1d2433">
+<meta name="theme-color" content="#0a0d12">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="IPB Songs">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <style>
-  :root { --bg:#f4f5f9; --card:#fff; --ink:#1d2433; --muted:#6b7385; --accent:#4c5fd5; --fast:#e8590c; --slow:#1c7ed6; --line:#e3e6ee; }
+  :root { color-scheme:dark; --bg:#0f1218; --card:#1a1f2b; --ink:#e8ebf2; --muted:#98a1b5; --accent:#d4a62a; --fast:#ff922b; --slow:#4dabf7; --line:#2a3142; --raise:#262d3d; }
   * { box-sizing:border-box; }
   body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
-  header { background:var(--ink); color:#fff; padding:max(14px, env(safe-area-inset-top)) 16px 14px; position:sticky; top:0; z-index:10; }
-  header h1 { margin:0 0 10px; font-size:1.15rem; }
+  header { background:#0a0d12; border-bottom:1px solid var(--line); color:var(--ink); padding:max(14px, env(safe-area-inset-top)) 16px 14px; position:sticky; top:0; z-index:10; }
+  header h1 { margin:0 0 10px; font-size:1.15rem; display:flex; align-items:center; gap:10px; }
+  header h1 img { height:36px; width:auto; }
   .tabs { display:flex; gap:8px; }
-  .tab { flex:1; padding:10px; border:0; border-radius:8px; font-size:1rem; font-weight:600; cursor:pointer; background:#39435a; color:#cfd5e4; }
-  .tab.active.fast { background:var(--fast); color:#fff; }
-  .tab.active.slow { background:var(--slow); color:#fff; }
+  .tab { flex:1; padding:10px; border:0; border-radius:8px; font-size:1rem; font-weight:600; cursor:pointer; background:var(--raise); color:#aab2c5; }
+  .tab.active.fast { background:var(--fast); color:#1a1405; }
+  .tab.active.slow { background:var(--slow); color:#06121c; }
   main { max-width:760px; margin:0 auto; padding:14px; }
   .bar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
   .bar input[type=search] { flex:1; min-width:140px; }
   input, select, button { font:inherit; }
-  input[type=text], input[type=search], select { padding:10px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); }
+  input[type=text], input[type=search], select { padding:10px; border:1px solid var(--line); border-radius:8px; background:#11151d; color:var(--ink); }
   button { cursor:pointer; }
-  .btn { padding:10px 14px; border:0; border-radius:8px; background:var(--accent); color:#fff; font-weight:600; }
-  .btn.ghost { background:#e6e9f5; color:var(--accent); }
-  .btn.danger { background:#fde8e8; color:#c92a2a; }
+  .btn { padding:10px 14px; border:0; border-radius:8px; background:var(--accent); color:#1a1405; font-weight:700; }
+  .btn.ghost { background:var(--raise); color:var(--accent); }
+  .btn.danger { background:#3a1c1f; color:#ff8787; }
   .add { background:var(--card); border-radius:12px; padding:12px; margin-bottom:14px; display:flex; gap:8px; flex-wrap:wrap; box-shadow:0 1px 3px rgba(0,0,0,.06); }
   .add input[type=text] { flex:2; min-width:160px; }
   .add select { flex:1; min-width:90px; }
   .keybar { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
-  .chip { padding:6px 12px; border-radius:999px; background:#fff; border:1px solid var(--line); font-weight:600; font-size:.9rem; text-decoration:none; color:var(--ink); }
+  .chip { padding:6px 12px; border-radius:999px; background:var(--card); border:1px solid var(--line); font-weight:600; font-size:.9rem; text-decoration:none; color:var(--ink); }
   .chip.empty { opacity:.4; }
   section.key { background:var(--card); border-radius:12px; margin-bottom:12px; overflow:hidden; box-shadow:0 1px 3px rgba(0,0,0,.06); }
   section.key h2 { margin:0; padding:10px 14px; font-size:1.05rem; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--line); }
-  body.fast section.key h2 { background:#fff1e6; }
-  body.slow section.key h2 { background:#e7f1fc; }
+  body.fast section.key h2 { background:#2a1d14; }
+  body.slow section.key h2 { background:#14222f; }
   .count { font-size:.8rem; color:var(--muted); font-weight:500; }
   ul { list-style:none; margin:0; padding:0; }
   li { display:flex; align-items:center; gap:8px; padding:10px 14px; border-bottom:1px solid var(--line); }
   li:last-child { border-bottom:0; }
   li .title { flex:1; }
   li .act { display:flex; gap:6px; }
-  li .act button { padding:6px 10px; border:0; border-radius:6px; background:#eef0f6; font-size:.85rem; }
-  li .act .del { color:#c92a2a; }
+  li .act button { padding:6px 10px; border:0; border-radius:6px; background:var(--raise); color:var(--ink); font-size:.85rem; }
+  li .act .del { color:#ff8787; }
   .none { padding:10px 14px; color:var(--muted); font-style:italic; }
-  dialog { border:0; border-radius:14px; padding:18px; width:min(420px,92vw); }
-  dialog::backdrop { background:rgba(0,0,0,.4); }
+  dialog { border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:14px; padding:18px; width:min(420px,92vw); }
+  dialog::backdrop { background:rgba(0,0,0,.65); }
   dialog label { display:block; font-size:.85rem; color:var(--muted); margin:10px 0 4px; }
   dialog input, dialog select { width:100%; }
   .row { display:flex; gap:8px; margin-top:16px; justify-content:flex-end; }
   .tab.active.service { background:#2f9e44; color:#fff; }
-  body.service section.key h2 { background:#e6f6ea; }
+  body.service section.key h2 { background:#14281b; }
   .tab .n { font-weight:500; opacity:.85; }
   .pl { background:var(--card); border-radius:12px; padding:12px; margin-bottom:14px; box-shadow:0 1px 3px rgba(0,0,0,.06); }
   .pl .meta { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
-  .pl .meta input[type=text] { flex:2; min-width:150px; }
-  .pl .meta input[type=date] { flex:1; min-width:130px; padding:10px; border:1px solid var(--line); border-radius:8px; font:inherit; }
+  .pl .meta input[type=text] { flex:2; min-width:130px; }
+  .pl .meta input[type=date] { flex:1; min-width:165px; padding:10px; border:1px solid var(--line); border-radius:8px; font:inherit; }
   ol.plist { list-style:none; margin:0; padding:0; min-height:56px; border:2px dashed var(--line); border-radius:10px; counter-reset:n; }
-  ol.plist.over { border-color:#2f9e44; background:#f1fbf3; }
-  .plist li { counter-increment:n; background:#fff; cursor:grab; border-bottom:1px solid var(--line); position:relative; }
+  ol.plist.over { border-color:#2f9e44; background:#14281b; }
+  .plist li { counter-increment:n; background:transparent; cursor:grab; border-bottom:1px solid var(--line); position:relative; }
   .plist li::before { content:counter(n); width:22px; height:22px; border-radius:50%; background:#2f9e44; color:#fff; font-size:.8rem; display:flex; align-items:center; justify-content:center; flex:none; }
   .plist li.dragging { opacity:.4; }
   .plist li.before { box-shadow:inset 0 3px 0 #2f9e44; }
@@ -73,19 +74,19 @@
   .plhead { display:flex; justify-content:space-between; margin:12px 2px 6px; font-weight:700; }
   .plhead.fast { color:var(--fast); } .plhead.slow { color:var(--slow); }
   .plhead small { color:var(--muted); font-weight:500; }
-  .badge { font-size:.75rem; font-weight:700; padding:2px 8px; border-radius:999px; background:#eef0f6; color:var(--muted); }
-  .badge.fast { background:#fff1e6; color:var(--fast); } .badge.slow { background:#e7f1fc; color:var(--slow); }
+  .badge { font-size:.75rem; font-weight:700; padding:2px 8px; border-radius:999px; background:var(--raise); color:var(--muted); }
+  .badge.fast { background:#3a2415; color:var(--fast); } .badge.slow { background:#16293b; color:var(--slow); }
   .pick li { cursor:grab; }
   .pick li.in { opacity:.45; }
-  .add-btn { border:0; border-radius:6px; background:#e6f6ea; color:#2f9e44; font-weight:700; padding:6px 12px; }
-  .add-btn[disabled] { background:#eef0f6; color:var(--muted); }
+  .add-btn { border:0; border-radius:6px; background:#14281b; color:#51cf66; font-weight:700; padding:6px 12px; }
+  .add-btn[disabled] { background:var(--raise); color:var(--muted); }
   .sub { margin:14px 4px 6px; font-weight:700; color:var(--muted); }
   footer { text-align:center; color:var(--muted); font-size:.8rem; padding:20px; }
 </style>
 </head>
 <body class="fast">
 <header>
-  <h1>🎵 IPB Songs</h1>
+  <h1><img src="icons/logo.png" alt="">IPB Songs</h1>
   <div class="tabs">
     <button class="tab fast active" data-tempo="fast">Rápidas</button>
     <button class="tab slow" data-tempo="slow">Lentas</button>
