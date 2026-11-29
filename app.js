@@ -157,7 +157,9 @@ if (window.caches) {
     window.scrollTo(0, 0);
     body.classList.remove("intro-active");          // page can scroll again
     body.classList.add("intro-hide-logo", "intro-hide-name");
-    intro.classList.add("leaving");                 // CSS fades the dark screen and photo away
+    intro.classList.add("leaving");
+    intro.style.transition = "background-color 1.2s ease";
+    intro.style.backgroundColor = "transparent";    // the dark screen dissolves
 
     var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var headerHasBrand = logo && logo.offsetParent !== null; // pages with their own photo hide the logo

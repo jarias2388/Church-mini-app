@@ -11,13 +11,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@1,500&display=swap" />
-  <link rel="stylesheet" href="styles.css" />
+  <!-- ?v= is a version tag: change it whenever styles.css or app.js changes, so phones load the new copies -->
+  <link rel="stylesheet" href="styles.css?v=20261129" />
 </head>
 <body class="intro-active">
   <!-- Opening animation: big logo + name, then they glide into the header (see app.js) -->
-  <div id="intro" class="intro" aria-hidden="true">
-    <img src="logo.png" alt="" class="intro-logo" />
-    <p class="intro-name">Iglesia Pentecostal<br />de Broward</p>
+  <div id="intro" class="intro" aria-hidden="true" style="position:fixed;inset:0;z-index:100;background:#12141c;display:flex;flex-direction:column;align-items:center;justify-content:center;">
+    <img src="logo.png" alt="" class="intro-logo" style="width:min(78vw,380px);height:auto;" />
+    <p class="intro-name" style="color:#fff;text-align:center;font-weight:800;">Iglesia Pentecostal<br />de Broward</p>
   </div>
 
   <header class="header">
@@ -239,6 +240,14 @@
     <p>© Iglesia Pentecostal de Broward</p>
   </footer>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=20261129"></script>
+  <script>
+    // Safety net: if the opening animation hasn't finished after 6 seconds for any reason, remove it.
+    setTimeout(function () {
+      var intro = document.getElementById("intro");
+      if (intro) { intro.parentNode.removeChild(intro); }
+      document.body.classList.remove("intro-active", "intro-hide-logo", "intro-hide-name");
+    }, 6000);
+  </script>
 </body>
 </html>

@@ -14,6 +14,9 @@ A simple mobile-friendly website people open by scanning a QR code. Nothing to d
 - `redes-photo.jpg`: the header photo shown on the Redes Sociales page.
 - `anuncios-photo.jpg`: the header image shown on the Anuncios page.
 
+## Updating styles.css or app.js
+`index.html` loads them as `styles.css?v=...` and `app.js?v=...`. When either file changes, change that version tag (for example to today's date) so phones don't keep an old saved copy.
+
 ## Preview locally
 Open `index.html` in a browser, or run `python3 -m http.server` and visit http://localhost:8000.
 
