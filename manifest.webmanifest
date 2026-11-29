@@ -1,6 +1,6 @@
 {
-  "name": "Worship Song List",
-  "short_name": "Songs",
+  "name": "IPB Songs",
+  "short_name": "IPB Songs",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

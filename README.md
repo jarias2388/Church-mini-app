@@ -1,4 +1,4 @@
-# Church Mini App – Worship Song List
+# IPB Songs
 
 A single-file app (`index.html`) for organizing worship songs.
 
