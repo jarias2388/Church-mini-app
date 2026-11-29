@@ -80,6 +80,10 @@
   .add-btn { border:0; border-radius:6px; background:#14281b; color:#51cf66; font-weight:700; padding:6px 12px; }
   .add-btn[disabled] { background:var(--raise); color:var(--muted); }
   .sub { margin:14px 4px 6px; font-weight:700; color:var(--muted); }
+  body:not(.is-host) .host-only { display:none !important; }
+  #hostLink { color:var(--muted); }
+  #status { display:inline-block; margin-top:4px; }
+  dialog input[type=email], dialog input[type=password] { padding:10px; border:1px solid var(--line); border-radius:8px; background:#11151d; color:var(--ink); }
   footer { text-align:center; color:var(--muted); font-size:.8rem; padding:20px; }
 </style>
 </head>
@@ -103,10 +107,10 @@
       <div id="plSections"></div>
       <div class="bar" style="margin:10px 0 0">
         <button class="btn ghost" id="plCopy">Copy as text</button>
-        <button class="btn danger" id="plClear">Clear playlist</button>
+        <button class="btn danger host-only" id="plClear">Clear playlist</button>
       </div>
     </div>
-    <div class="bar">
+    <div class="bar host-only">
       <input type="search" id="plSearch" placeholder="Search all songs to add…">
     </div>
     <div class="pick" id="pick"></div>
@@ -114,7 +118,7 @@
 
   <div id="browser">
   <form class="add" id="addForm">
-    <input type="text" id="newTitle" placeholder="Add a song title…" required autocomplete="off">
+    <input type="text" id="newTitle" placeholder="Add a song title…" required maxlength="100" autocomplete="off">
     <select id="newKey"></select>
     <button class="btn" type="submit">Add</button>
   </form>
@@ -122,7 +126,7 @@
   <div class="bar">
     <input type="search" id="search" placeholder="Search songs…">
     <button class="btn ghost" id="exportBtn">Backup</button>
-    <button class="btn ghost" id="importBtn">Restore</button>
+    <button class="btn ghost host-only" id="importBtn">Restore</button>
     <input type="file" id="importFile" accept="application/json" hidden>
   </div>
 
@@ -131,13 +135,13 @@
   </div>
 </main>
 
-<footer>Songs save automatically on this device. Use Backup to keep a copy or move to another device.</footer>
+<footer>Songs are shared and update live on every device.<br><span id="status"></span><br><a href="#" id="hostLink">Host sign-in</a></footer>
 
 <dialog id="editDlg">
   <form method="dialog" id="editForm">
     <h3 style="margin:0">Edit song</h3>
     <label for="editTitle">Title</label>
-    <input type="text" id="editTitle" required>
+    <input type="text" id="editTitle" required maxlength="100">
     <label for="editKey">Key</label>
     <select id="editKey"></select>
     <label for="editTempo">List</label>
@@ -152,117 +156,121 @@
   </form>
 </dialog>
 
-<script>
+<dialog id="loginDlg">
+  <form id="loginForm">
+    <h3 style="margin:0">Host sign-in</h3>
+    <label for="loginEmail">Email</label>
+    <input type="email" id="loginEmail" required autocomplete="username">
+    <label for="loginPass">Password</label>
+    <input type="password" id="loginPass" required autocomplete="current-password">
+    <p id="loginErr" style="color:#ff8787;min-height:1.2em;margin:10px 0 0"></p>
+    <div class="row" style="margin-top:6px">
+      <button type="button" class="btn ghost" id="loginCancel">Cancel</button>
+      <button type="submit" class="btn">Sign in</button>
+    </div>
+  </form>
+</dialog>
+
+<script type="module">
+// ---- Firebase project (these web settings only identify the project; access is controlled by Firestore rules) ----
+const firebaseConfig = {
+  apiKey: "AIzaSyD0eDKfXUr_dmGKnZoKEvFmBlO2WglM7u4",
+  authDomain: "ipb-songs.firebaseapp.com",
+  projectId: "ipb-songs",
+  storageBucket: "ipb-songs.firebasestorage.app",
+  messagingSenderId: "857228849572",
+  appId: "1:857228849572:web:08f34b97e04394c8a09131"
+};
+const CDN = "https://www.gstatic.com/firebasejs/10.12.2/";
+
 const KEYS = ["C","C#/Db","D","D#/Eb","E","F","F#/Gb","G","G#/Ab","A","A#/Bb","B"];
-const STORE = "worshipSongs.v1";
-let songs = load();
-let tempo = "fast";
-const PL_STORE = "worshipPlaylist.v1";
-let playlist = (() => { try { return JSON.parse(localStorage.getItem(PL_STORE)) || {name:"", date:"", ids:[]}; } catch { return {name:"", date:"", ids:[]}; } })();
-function savePl() { localStorage.setItem(PL_STORE, JSON.stringify(playlist)); }
+const HOST_KEY = "ipbHostUid", MIGRATED_KEY = "ipbMigrated";
+let songs = [], songsLoaded = false;
+let playlist = {name:"", date:"", ids:[]};
+let tempo = "fast", isHost = false, cloud = null, editingId = null;
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const byTitle = (a,b) => a.title.localeCompare(b.title, undefined, {sensitivity:"base"});
+const keyIdx = k => KEYS.indexOf(k);
+const validSong = s => s && typeof s.title === "string" && s.title && KEYS.includes(s.key) && (s.tempo === "fast" || s.tempo === "slow");
+const normPl = d => ({ name: (d && d.name) || "", date: (d && d.date) || "", ids: Array.isArray(d && d.ids) ? d.ids : [] });
+const fail = (msg, e) => { console.error(e); alert(msg); };
+const needCloud = () => { if (cloud) return true; alert("Not connected yet — check your internet connection and try again."); return false; };
+
+// ---------- playlist helpers (the playlist is one shared list of song ids) ----------
+const liveIds = () => { const have = new Set(songs.map(s => s.id)); return playlist.ids.filter(id => have.has(id)); };
 const inPl = id => playlist.ids.includes(id);
-function addToPl(id, refId, after) {
-  if (inPl(id)) return;
-  playlist.ids.push(id); placePl(id, refId, after);
-}
 const tempoOf = id => (songs.find(x => x.id === id) || {}).tempo;
+let plTimer = null;
+function savePl() {
+  if (!isHost || !cloud) return;
+  cloud.fs.setDoc(cloud.plRef, { name: playlist.name || "", date: playlist.date || "", ids: playlist.ids })
+    .catch(e => fail("Couldn't save the playlist.", e));
+}
 // Move `id` before/after `refId` (same section) or to the end of its own section when refId is null.
 function placePl(id, refId, after) {
-  playlist.ids = playlist.ids.filter(i => i !== id);
+  const ids = liveIds().filter(i => i !== id);
   if (refId && tempoOf(refId) === tempoOf(id)) {
-    const r = playlist.ids.indexOf(refId);
-    playlist.ids.splice(after ? r + 1 : r, 0, id);
-  } else playlist.ids.push(id);
-  savePl(); render();
+    const r = ids.indexOf(refId);
+    ids.splice(after ? r + 1 : r, 0, id);
+  } else ids.push(id);
+  playlist.ids = ids; savePl(); render();
 }
+function addToPl(id, refId, after) { if (isHost && !inPl(id)) placePl(id, refId, after); }
 function stepPl(id, dir) { // swap with the neighbour in the same section
-  const peers = playlist.ids.filter(i => tempoOf(i) === tempoOf(id));
+  const ids = liveIds();
+  const peers = ids.filter(i => tempoOf(i) === tempoOf(id));
   const other = peers[peers.indexOf(id) + dir]; if (!other) return;
-  const a = playlist.ids.indexOf(id), b = playlist.ids.indexOf(other);
-  [playlist.ids[a], playlist.ids[b]] = [playlist.ids[b], playlist.ids[a]];
-  savePl(); render();
+  const a = ids.indexOf(id), b = ids.indexOf(other);
+  [ids[a], ids[b]] = [ids[b], ids[a]];
+  playlist.ids = ids; savePl(); render();
 }
-let editingId = null;
-
-function load() {
-  try { return JSON.parse(localStorage.getItem(STORE)) || []; } catch { return []; }
-}
-function save() { localStorage.setItem(STORE, JSON.stringify(songs)); }
-const $ = s => document.querySelector(s);
-const esc = s => s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const byTitle = (a,b) => a.title.localeCompare(b.title, undefined, {sensitivity:"base"});
-const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 
 function fillKeys(sel) { sel.innerHTML = KEYS.map(k => `<option>${k}</option>`).join(""); }
 fillKeys($("#newKey")); fillKeys($("#editKey"));
 
+// ---------- rendering ----------
 function render() {
-  document.body.className = tempo;
+  document.body.classList.remove("fast","slow","service"); document.body.classList.add(tempo);
+  document.body.classList.toggle("is-host", isHost);
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tempo === tempo));
-  playlist.ids = playlist.ids.filter(id => songs.some(s => s.id === id));
-  $("#plCount").textContent = playlist.ids.length ? `(${playlist.ids.length})` : "";
+  const n = liveIds().length;
+  $("#plCount").textContent = n ? `(${n})` : "";
   const isSvc = tempo === "service";
   $("#serviceView").hidden = !isSvc; $("#browser").hidden = isSvc;
   if (isSvc) return renderService();
   const q = $("#search").value.trim().toLowerCase();
   const list = songs.filter(s => s.tempo === tempo && (!q || s.title.toLowerCase().includes(q)));
   $("#keybar").innerHTML = KEYS.map((k,i) => {
-    const n = list.filter(s => s.key === k).length;
-    return `<a class="chip ${n ? "" : "empty"}" href="#key-${i}">${esc(k)}</a>`;
+    const c = list.filter(s => s.key === k).length;
+    return `<a class="chip ${c ? "" : "empty"}" href="#key-${i}">${esc(k)}</a>`;
   }).join("");
   $("#lists").innerHTML = KEYS.map((k,i) => {
     const items = list.filter(s => s.key === k).sort(byTitle);
     if (q && !items.length) return "";
     const body = items.length
-      ? `<ul>${items.map(s => `<li draggable="true" data-song="${s.id}"><span class="title">${esc(s.title)}</span><span class="act"><button class="add-btn" data-pl="${s.id}" ${inPl(s.id) ? "disabled" : ""}>${inPl(s.id) ? "✓" : "+ Service"}</button><button data-edit="${s.id}">Edit</button><button class="del" data-del="${s.id}">✕</button></span></li>`).join("")}</ul>`
+      ? `<ul>${items.map(s => `<li draggable="${isHost}" data-song="${s.id}"><span class="title">${esc(s.title)}</span><span class="act"><button class="add-btn host-only" data-pl="${s.id}" ${inPl(s.id) ? "disabled" : ""}>${inPl(s.id) ? "✓" : "+ Service"}</button><button class="host-only" data-edit="${s.id}">Edit</button><button class="del host-only" data-del="${s.id}">✕</button></span></li>`).join("")}</ul>`
       : `<div class="none">No songs yet</div>`;
     return `<section class="key" id="key-${i}"><h2>Key of ${esc(k)}<span class="count">${items.length} song${items.length===1?"":"s"}</span></h2>${body}</section>`;
   }).join("");
 }
 
-document.querySelectorAll(".tab").forEach(t => t.onclick = () => { tempo = t.dataset.tempo; render(); });
-$("#search").oninput = render;
-
-$("#addForm").onsubmit = e => {
-  e.preventDefault();
-  const title = $("#newTitle").value.trim();
-  if (!title) return;
-  const key = $("#newKey").value;
-  if (songs.some(s => s.tempo === tempo && s.key === key && s.title.toLowerCase() === title.toLowerCase())) {
-    alert(`"${title}" is already in ${key} (${tempo === "fast" ? "Rápidas" : "Lentas"}).`); return;
-  }
-  songs.push({ id: uid(), title, key, tempo });
-  save();
-  $("#newTitle").value = "";
-  $("#newTitle").focus();
-  render();
-};
-
-$("#lists").onclick = e => {
-  const ed = e.target.closest("[data-edit]"), del = e.target.closest("[data-del]");
-  if (ed) {
-    const s = songs.find(x => x.id === ed.dataset.edit);
-    editingId = s.id;
-    $("#editTitle").value = s.title; $("#editKey").value = s.key; $("#editTempo").value = s.tempo;
-    $("#editDlg").showModal();
-  } else if (del) {
-    const s = songs.find(x => x.id === del.dataset.del);
-    if (confirm(`Remove "${s.title}"?`)) { songs = songs.filter(x => x !== s); playlist.ids = playlist.ids.filter(i => i !== s.id); save(); savePl(); render(); }
-  }
-};
-
-const keyIdx = k => KEYS.indexOf(k);
 function renderService() {
-  if (document.activeElement !== $("#plName")) $("#plName").value = playlist.name || "";
+  const nameBox = $("#plName");
+  if (document.activeElement !== nameBox) nameBox.value = playlist.name || "";
   $("#plDate").value = playlist.date || "";
+  nameBox.disabled = $("#plDate").disabled = !isHost;
   const byId = Object.fromEntries(songs.map(s => [s.id, s]));
+  const live = liveIds();
   $("#plSections").innerHTML = [["fast","Rápidas"],["slow","Lentas"]].map(([t,label]) => {
-    const ids = playlist.ids.filter(id => byId[id].tempo === t);
+    const ids = live.filter(id => byId[id].tempo === t);
     const rows = ids.length
-      ? ids.map((id,i) => { const x = byId[id]; return `<li draggable="true" data-id="${id}"><span class="title">${esc(x.title)}</span><span class="badge ${t}">${esc(x.key)}</span><span class="act"><button data-up="${id}" ${i===0?"disabled":""}>▲</button><button data-down="${id}" ${i===ids.length-1?"disabled":""}>▼</button><button class="del" data-rm="${id}">✕</button></span></li>`; }).join("")
-      : `<li class="empty-hint">No ${label.toLowerCase()} yet — ${label} songs you add go here automatically.</li>`;
+      ? ids.map((id,i) => { const x = byId[id]; return `<li draggable="${isHost}" data-id="${id}"><span class="title">${esc(x.title)}</span><span class="badge ${t}">${esc(x.key)}</span><span class="act host-only"><button data-up="${id}" ${i===0?"disabled":""}>▲</button><button data-down="${id}" ${i===ids.length-1?"disabled":""}>▼</button><button class="del" data-rm="${id}">✕</button></span></li>`; }).join("")
+      : `<li class="empty-hint">No ${label.toLowerCase()} yet${isHost ? ` — ${label} songs you add go here automatically.` : "."}</li>`;
     return `<div class="plhead ${t}"><span>${label}</span><small>${ids.length} song${ids.length===1?"":"s"}</small></div><ol class="plist" data-tempo="${t}">${rows}</ol>`;
   }).join("");
+  if (!isHost) { $("#pick").innerHTML = ""; return; }
   const q = $("#plSearch").value.trim().toLowerCase();
   const pick = t => songs.filter(s => s.tempo === t && (!q || s.title.toLowerCase().includes(q)))
     .sort((a,b) => keyIdx(a.key) - keyIdx(b.key) || byTitle(a,b));
@@ -272,31 +280,80 @@ function renderService() {
   }).join("");
 }
 
-$("#plName").oninput = e => { playlist.name = e.target.value; savePl(); };
-$("#plDate").onchange = e => { playlist.date = e.target.value; savePl(); };
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => { tempo = t.dataset.tempo; render(); });
+$("#search").oninput = render;
+
+// ---------- adding songs (viewers and host) ----------
+$("#addForm").onsubmit = e => {
+  e.preventDefault();
+  if (!needCloud()) return;
+  const title = $("#newTitle").value.trim().slice(0, 100);
+  if (!title) return;
+  const key = $("#newKey").value;
+  if (songs.some(s => s.tempo === tempo && s.key === key && s.title.toLowerCase() === title.toLowerCase())) {
+    alert(`"${title}" is already in ${key} (${tempo === "fast" ? "Rápidas" : "Lentas"}).`); return;
+  }
+  cloud.fs.addDoc(cloud.songsCol, { title, key, tempo, createdAt: cloud.fs.serverTimestamp() })
+    .catch(err => fail(`Couldn't save "${title}". Please try again.`, err));
+  $("#newTitle").value = "";
+  $("#newTitle").focus();
+};
+
+// ---------- host-only: edit / delete ----------
+$("#lists").onclick = e => {
+  if (!isHost || !needCloud()) return;
+  const ed = e.target.closest("[data-edit]"), del = e.target.closest("[data-del]");
+  if (ed) {
+    const s = songs.find(x => x.id === ed.dataset.edit); if (!s) return;
+    editingId = s.id;
+    $("#editTitle").value = s.title; $("#editKey").value = s.key; $("#editTempo").value = s.tempo;
+    $("#editDlg").showModal();
+  } else if (del) {
+    const s = songs.find(x => x.id === del.dataset.del); if (!s) return;
+    if (confirm(`Remove "${s.title}"?`)) {
+      cloud.fs.deleteDoc(cloud.fs.doc(cloud.db, "songs", s.id)).catch(err => fail("Couldn't remove that song.", err));
+      playlist.ids = liveIds().filter(i => i !== s.id); savePl();
+    }
+  }
+};
+$("#editCancel").onclick = () => $("#editDlg").close();
+$("#editForm").onsubmit = () => {
+  if (!isHost || !needCloud()) return;
+  const s = songs.find(x => x.id === editingId); if (!s) return;
+  const data = { title: $("#editTitle").value.trim().slice(0, 100) || s.title, key: $("#editKey").value, tempo: $("#editTempo").value };
+  cloud.fs.updateDoc(cloud.fs.doc(cloud.db, "songs", s.id), data).catch(err => fail("Couldn't save that change.", err));
+  tempo = data.tempo; // follow the song if it moved lists
+  Object.assign(s, data); render();
+};
+
+// ---------- playlist controls (host) ----------
+$("#plName").oninput = e => { if (!isHost) return; playlist.name = e.target.value; clearTimeout(plTimer); plTimer = setTimeout(savePl, 500); };
+$("#plDate").onchange = e => { if (!isHost) return; playlist.date = e.target.value; savePl(); };
 $("#plSearch").oninput = render;
-$("#plClear").onclick = () => { if (playlist.ids.length && confirm("Clear this playlist?")) { playlist.ids = []; savePl(); render(); } };
+$("#plClear").onclick = () => { if (isHost && liveIds().length && confirm("Clear this playlist?")) { playlist.ids = []; savePl(); render(); } };
 $("#plCopy").onclick = async () => {
   const byId = Object.fromEntries(songs.map(s => [s.id, s]));
+  const live = liveIds();
   const head = [playlist.name, playlist.date].filter(Boolean).join(" – ");
-  const sec = (t,label) => { const ids = playlist.ids.filter(id => byId[id].tempo === t); return ids.length ? `${label}\n` + ids.map((id,i) => `${i+1}. ${byId[id].title} (${byId[id].key})`).join("\n") : ""; };
+  const sec = (t,label) => { const ids = live.filter(id => byId[id].tempo === t); return ids.length ? `${label}\n` + ids.map((id,i) => `${i+1}. ${byId[id].title} (${byId[id].key})`).join("\n") : ""; };
   const text = [head, sec("fast","Rápidas"), sec("slow","Lentas")].filter(Boolean).join("\n\n");
   try { await navigator.clipboard.writeText(text); alert("Copied!"); } catch { prompt("Copy this:", text); }
 };
 
-// click handlers: add to playlist from any song list; reorder/remove in playlist
 document.addEventListener("click", e => {
+  if (!isHost) return;
   const add = e.target.closest("[data-pl]");
   if (add) return addToPl(add.dataset.pl);
   const up = e.target.closest("[data-up]"), dn = e.target.closest("[data-down]"), rm = e.target.closest("[data-rm]");
   if (up) stepPl(up.dataset.up, -1);
   else if (dn) stepPl(dn.dataset.down, 1);
-  else if (rm) { playlist.ids = playlist.ids.filter(i => i !== rm.dataset.rm); savePl(); render(); }
+  else if (rm) { playlist.ids = liveIds().filter(i => i !== rm.dataset.rm); savePl(); render(); }
 });
 
-// drag & drop: songs -> playlist, and reordering within the playlist
+// drag & drop: songs -> playlist, and reordering within the playlist (host)
 let drag = null;
 document.addEventListener("dragstart", e => {
+  if (!isHost) return;
   const li = e.target.closest("li[draggable=true]"); if (!li) return;
   drag = li.dataset.id ? {id: li.dataset.id, from: "pl"} : {id: li.dataset.song};
   e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", "x");
@@ -322,43 +379,125 @@ secs.addEventListener("drop", e => {
   if (d.from === "pl") placePl(d.id, ref, after); else addToPl(d.id, ref, after);
 });
 
-$("#editCancel").onclick = () => $("#editDlg").close();
-$("#editForm").onsubmit = () => {
-  const s = songs.find(x => x.id === editingId);
-  if (!s) return;
-  s.title = $("#editTitle").value.trim() || s.title;
-  s.key = $("#editKey").value;
-  s.tempo = $("#editTempo").value;
-  save();
-  tempo = s.tempo; // follow the song if it moved lists
-  render();
-};
-
+// ---------- backup / restore (restore is host-only and ADDS to the shared list) ----------
 $("#exportBtn").onclick = () => {
-  const blob = new Blob([JSON.stringify({songs, playlist}, null, 2)], {type:"application/json"});
+  const blob = new Blob([JSON.stringify({songs, playlist: {...playlist, ids: liveIds()}}, null, 2)], {type:"application/json"});
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "worship-songs-" + new Date().toISOString().slice(0,10) + ".json";
+  a.download = "ipb-songs-" + new Date().toISOString().slice(0,10) + ".json";
   a.click(); URL.revokeObjectURL(a.href);
 };
+function importSongs(data, pl) {
+  const sig = s => `${s.tempo}|${s.key}|${s.title.toLowerCase()}`;
+  const have = new Map(songs.map(s => [sig(s), s.id]));
+  const idMap = {}; let added = 0;
+  for (const s of data) {
+    const k = sig(s);
+    if (have.has(k)) { if (s.id) idMap[s.id] = have.get(k); continue; }
+    const ref = cloud.fs.doc(cloud.songsCol);
+    cloud.fs.setDoc(ref, { title: s.title.slice(0,100), key: s.key, tempo: s.tempo, createdAt: cloud.fs.serverTimestamp() })
+      .catch(err => fail("Some songs couldn't be saved.", err));
+    have.set(k, ref.id); if (s.id) idMap[s.id] = ref.id; added++;
+  }
+  if (pl && Array.isArray(pl.ids) && !liveIds().length) {
+    playlist = { name: pl.name || "", date: pl.date || "", ids: pl.ids.map(i => idMap[i]).filter(Boolean) };
+    savePl();
+  }
+  return added;
+}
 $("#importBtn").onclick = () => $("#importFile").click();
 $("#importFile").onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   try {
+    if (!isHost || !needCloud()) return;
     const raw = JSON.parse(await f.text());
     const data = Array.isArray(raw) ? raw : raw.songs;
-    if (!Array.isArray(data) || !data.every(s => s.title && KEYS.includes(s.key) && (s.tempo==="fast"||s.tempo==="slow"))) throw 0;
-    if (!confirm(`Replace your current list with ${data.length} songs from this backup?`)) return;
-    songs = data.map(s => ({ id: s.id || uid(), title: s.title, key: s.key, tempo: s.tempo }));
-    save();
-    const pl = !Array.isArray(raw) && raw.playlist;
-    playlist = pl && Array.isArray(pl.ids) ? {name: pl.name || "", date: pl.date || "", ids: pl.ids} : {name:"", date:"", ids:[]};
-    savePl(); render();
+    if (!Array.isArray(data) || !data.every(validSong)) throw 0;
+    if (!confirm(`Add the songs from this backup to the shared list? (${data.length} in the file; songs already in the list are skipped)`)) return;
+    const n = importSongs(data, !Array.isArray(raw) && raw.playlist);
+    alert(`${n} new song${n===1?"":"s"} added.`);
   } catch { alert("That file isn't a valid song backup."); }
   e.target.value = "";
 };
 
+// One-time offer for the host: upload songs that were saved on this phone before sharing existed.
+function maybeMigrate() {
+  if (!isHost || !songsLoaded || localStorage.getItem(MIGRATED_KEY)) return;
+  let old = [], oldPl = null;
+  try { old = (JSON.parse(localStorage.getItem("worshipSongs.v1")) || []).filter(validSong); oldPl = JSON.parse(localStorage.getItem("worshipPlaylist.v1")); } catch {}
+  localStorage.setItem(MIGRATED_KEY, "1");
+  if (old.length && confirm(`Upload the ${old.length} songs saved on this phone to the shared list?`)) importSongs(old, oldPl);
+}
+
+// ---------- host sign-in ----------
+function updateAuthUI() {
+  $("#hostLink").textContent = isHost ? "Host: sign out" : "Host sign-in";
+  document.body.classList.toggle("is-host", isHost);
+}
+$("#hostLink").onclick = async e => {
+  e.preventDefault();
+  if (!needCloud()) return;
+  if (isHost) { await cloud.authM.signOut(cloud.auth); return; }
+  $("#loginErr").textContent = ""; $("#loginDlg").showModal();
+};
+$("#loginCancel").onclick = () => $("#loginDlg").close();
+$("#loginForm").onsubmit = async e => {
+  e.preventDefault();
+  $("#loginErr").textContent = "";
+  try {
+    await cloud.authM.signInWithEmailAndPassword(cloud.auth, $("#loginEmail").value.trim(), $("#loginPass").value);
+    $("#loginPass").value = ""; $("#loginDlg").close();
+  } catch { $("#loginErr").textContent = "Wrong email or password."; }
+};
+async function checkHost(user) {
+  if (!user) { isHost = false; localStorage.removeItem(HOST_KEY); updateAuthUI(); render(); return; }
+  try {
+    await cloud.fs.getDoc(cloud.fs.doc(cloud.db, "host", "check")); // only the host is allowed to read this
+    isHost = true; localStorage.setItem(HOST_KEY, user.uid);
+  } catch (err) {
+    if (err.code === "permission-denied") {
+      isHost = false; await cloud.authM.signOut(cloud.auth);
+      alert("That account isn't the host, so it was signed out.");
+    } else isHost = localStorage.getItem(HOST_KEY) === user.uid; // offline: trust the earlier check
+  }
+  updateAuthUI(); render(); maybeMigrate();
+}
+
+// ---------- live connection ----------
+function setStatus(text) { $("#status").textContent = text; }
+async function initCloud() {
+  setStatus("Connecting…");
+  try {
+    const [appM, authM, fs] = await Promise.all([
+      import(CDN + "firebase-app.js"), import(CDN + "firebase-auth.js"), import(CDN + "firebase-firestore.js")]);
+    const app = appM.initializeApp(firebaseConfig);
+    let db;
+    try { db = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) }); }
+    catch { db = fs.getFirestore(app); }
+    const auth = authM.getAuth(app);
+    cloud = { fs, authM, db, auth, songsCol: fs.collection(db, "songs"), plRef: fs.doc(db, "meta", "playlist") };
+    fs.onSnapshot(cloud.songsCol, snap => {
+      songs = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(validSong);
+      songsLoaded = true;
+      setStatus(snap.metadata.fromCache ? "○ Offline — changes will sync when you're back online" : "● Live — changes sync automatically");
+      render(); maybeMigrate();
+    }, err => { console.error(err); setStatus("Couldn't load the songs. Check your connection."); });
+    fs.onSnapshot(cloud.plRef, snap => {
+      if (snap.metadata.hasPendingWrites) return; // our own change; already on screen
+      const keep = document.activeElement === $("#plName") ? playlist.name : null;
+      playlist = normPl(snap.data());
+      if (keep !== null) playlist.name = keep;
+      render();
+    }, err => console.error(err));
+    authM.onAuthStateChanged(auth, checkHost);
+  } catch (err) {
+    console.error(err);
+    setStatus("Couldn't connect. Check your internet connection and reload.");
+  }
+}
+
 render();
+initCloud();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
 </body>

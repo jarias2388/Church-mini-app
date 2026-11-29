@@ -1,0 +1,31 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Only the host: signed in with the host's email address.
+    // Replace YOUR_EMAIL with the host email, all lowercase, when pasting into the Firebase console.
+    function isHost() {
+      return request.auth != null && request.auth.token.email == 'YOUR_EMAIL';
+    }
+
+    match /songs/{id} {
+      allow read: if true;                                // everyone sees the songs
+      allow create: if request.resource.data.keys().hasOnly(['title','key','tempo','createdAt'])
+                    && request.resource.data.title is string
+                    && request.resource.data.title.size() > 0
+                    && request.resource.data.title.size() <= 100
+                    && request.resource.data.key in ['C','C#/Db','D','D#/Eb','E','F','F#/Gb','G','G#/Ab','A','A#/Bb','B']
+                    && request.resource.data.tempo in ['fast','slow'];   // viewers may only ADD valid songs
+      allow update, delete: if isHost();                  // only the host edits or removes
+    }
+
+    match /meta/playlist {
+      allow read: if true;
+      allow write: if isHost();
+    }
+
+    match /host/{doc} {
+      allow read, write: if isHost();                     // lets the app confirm who the host is
+    }
+  }
+}
