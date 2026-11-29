@@ -323,17 +323,8 @@ blockquote cite { display: block; margin-top: 6px; font-style: normal; font-weig
   justify-content: center;
   gap: 18px;
   padding: 24px;
-  background: #12141c;
+  background: #12141c; /* solid dark background */
   overflow: hidden;
-}
-/* the family photo, dark and blurred, behind the big logo */
-.intro::before {
-  content: "";
-  position: absolute;
-  inset: -20px;
-  background: url("header-photo.jpg") 48% top / cover no-repeat;
-  filter: blur(6px) brightness(0.35);
-  z-index: -1;
 }
 .intro-logo {
   width: min(78vw, 380px);
@@ -350,9 +341,8 @@ blockquote cite { display: block; margin-top: 6px; font-style: normal; font-weig
   letter-spacing: 0.03em;
   text-shadow: 0 3px 12px rgba(0, 0, 0, 0.8);
 }
-.intro, .intro::before { transition: background-color 1.2s ease, opacity 1.2s ease; }
+.intro { transition: background-color 1.2s ease; }
 .intro.leaving { background-color: transparent; pointer-events: none; }
-.intro.leaving::before { opacity: 0; }
 /* while the intro shows, hide the header's own logo/name (they appear as the big ones land) */
 body.intro-active { overflow: hidden; }
 body.intro-active .header .logo, body.intro-hide-logo .header .logo { opacity: 0; }
