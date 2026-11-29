@@ -54,8 +54,8 @@
 <header>
   <h1>🎵 Worship Song List</h1>
   <div class="tabs">
-    <button class="tab fast active" data-tempo="fast">Fast Songs</button>
-    <button class="tab slow" data-tempo="slow">Slow Songs</button>
+    <button class="tab fast active" data-tempo="fast">Rápidas</button>
+    <button class="tab slow" data-tempo="slow">Lentas</button>
   </div>
 </header>
 
@@ -88,8 +88,8 @@
     <select id="editKey"></select>
     <label for="editTempo">List</label>
     <select id="editTempo">
-      <option value="fast">Fast</option>
-      <option value="slow">Slow</option>
+      <option value="fast">Rápidas</option>
+      <option value="slow">Lentas</option>
     </select>
     <div class="row">
       <button type="button" class="btn ghost" id="editCancel">Cancel</button>
@@ -145,7 +145,7 @@ $("#addForm").onsubmit = e => {
   if (!title) return;
   const key = $("#newKey").value;
   if (songs.some(s => s.tempo === tempo && s.key === key && s.title.toLowerCase() === title.toLowerCase())) {
-    alert(`"${title}" is already in ${key} (${tempo}).`); return;
+    alert(`"${title}" is already in ${key} (${tempo === "fast" ? "Rápidas" : "Lentas"}).`); return;
   }
   songs.push({ id: uid(), title, key, tempo });
   save();
