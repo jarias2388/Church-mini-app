@@ -2,13 +2,20 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Worship Song List</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1d2433">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Songs">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <style>
   :root { --bg:#f4f5f9; --card:#fff; --ink:#1d2433; --muted:#6b7385; --accent:#4c5fd5; --fast:#e8590c; --slow:#1c7ed6; --line:#e3e6ee; }
   * { box-sizing:border-box; }
   body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
-  header { background:var(--ink); color:#fff; padding:14px 16px; position:sticky; top:0; z-index:10; }
+  header { background:var(--ink); color:#fff; padding:max(14px, env(safe-area-inset-top)) 16px 14px; position:sticky; top:0; z-index:10; }
   header h1 { margin:0 0 10px; font-size:1.15rem; }
   .tabs { display:flex; gap:8px; }
   .tab { flex:1; padding:10px; border:0; border-radius:8px; font-size:1rem; font-weight:600; cursor:pointer; background:#39435a; color:#cfd5e4; }
@@ -82,7 +89,7 @@
   <div class="tabs">
     <button class="tab fast active" data-tempo="fast">Rápidas</button>
     <button class="tab slow" data-tempo="slow">Lentas</button>
-    <button class="tab service" data-tempo="service">Servicio <span class="n" id="plCount"></span></button>
+    <button class="tab service" data-tempo="service">Service <span class="n" id="plCount"></span></button>
   </div>
 </header>
 
@@ -207,7 +214,7 @@ function render() {
     const items = list.filter(s => s.key === k).sort(byTitle);
     if (q && !items.length) return "";
     const body = items.length
-      ? `<ul>${items.map(s => `<li draggable="true" data-song="${s.id}"><span class="title">${esc(s.title)}</span><span class="act"><button class="add-btn" data-pl="${s.id}" ${inPl(s.id) ? "disabled" : ""}>${inPl(s.id) ? "✓" : "+ Servicio"}</button><button data-edit="${s.id}">Edit</button><button class="del" data-del="${s.id}">✕</button></span></li>`).join("")}</ul>`
+      ? `<ul>${items.map(s => `<li draggable="true" data-song="${s.id}"><span class="title">${esc(s.title)}</span><span class="act"><button class="add-btn" data-pl="${s.id}" ${inPl(s.id) ? "disabled" : ""}>${inPl(s.id) ? "✓" : "+ Service"}</button><button data-edit="${s.id}">Edit</button><button class="del" data-del="${s.id}">✕</button></span></li>`).join("")}</ul>`
       : `<div class="none">No songs yet</div>`;
     return `<section class="key" id="key-${i}"><h2>Key of ${esc(k)}<span class="count">${items.length} song${items.length===1?"":"s"}</span></h2>${body}</section>`;
   }).join("");
@@ -352,6 +359,7 @@ $("#importFile").onchange = async e => {
 };
 
 render();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
 </body>
 </html>
