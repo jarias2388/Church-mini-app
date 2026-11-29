@@ -13,7 +13,13 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@1,500&display=swap" />
   <link rel="stylesheet" href="styles.css" />
 </head>
-<body>
+<body class="intro-active">
+  <!-- Opening animation: big logo + name, then they glide into the header (see app.js) -->
+  <div id="intro" class="intro" aria-hidden="true">
+    <img src="logo.png" alt="" class="intro-logo" />
+    <p class="intro-name">Iglesia Pentecostal<br />de Broward</p>
+  </div>
+
   <header class="header">
     <a href="#" class="brand" aria-label="Inicio">
       <img src="logo.png" alt="Logo de la Iglesia Pentecostal de Broward" class="logo" />
