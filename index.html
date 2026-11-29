@@ -80,6 +80,14 @@
   .add-btn { border:0; border-radius:6px; background:#14281b; color:#51cf66; font-weight:700; padding:6px 12px; }
   .add-btn[disabled] { background:var(--raise); color:var(--muted); }
   .sub { margin:14px 4px 6px; font-weight:700; color:var(--muted); }
+  /* opening splash: logo appears centered, then glides up into the header */
+  #splash { position:fixed; inset:0; z-index:100; background:#0a0d12; display:flex; align-items:center; justify-content:center; animation:splashSafety 0s 4s forwards; }
+  #splash img { width:min(52vw,240px); height:auto; opacity:0; transform:scale(.88); will-change:transform,opacity; animation:splashIn .7s .1s ease-out forwards, splashGlow 1.6s .8s ease-in-out infinite alternate; }
+  html.splashing header h1 img { opacity:0; }
+  @keyframes splashIn { to { opacity:1; transform:scale(1); } }
+  @keyframes splashGlow { from { filter:drop-shadow(0 0 4px rgba(212,166,42,.15)); } to { filter:drop-shadow(0 0 22px rgba(212,166,42,.55)); } }
+  @keyframes splashSafety { to { visibility:hidden; } }
+  @media (prefers-reduced-motion: reduce) { #splash img { animation:splashIn .2s forwards; } }
   body:not(.is-host) .host-only { display:none !important; }
   #hostLink { color:var(--muted); }
   #status { display:inline-block; margin-top:4px; }
@@ -88,6 +96,34 @@
 </style>
 </head>
 <body class="fast">
+<div id="splash"><img id="splashLogo" src="icons/logo.png" alt=""></div>
+<script>
+// Plays on every open: logo centered, holds a moment, then shrinks and glides into its spot in the header.
+(function () {
+  var root = document.documentElement; root.classList.add("splashing");
+  function done() { var ov = document.getElementById("splash"); if (ov) ov.remove(); root.classList.remove("splashing"); }
+  function run() {
+    var ov = document.getElementById("splash"), big = document.getElementById("splashLogo");
+    var target = document.querySelector("header h1 img");
+    if (!ov || !big || !target || !big.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setTimeout(done, 900); return;
+    }
+    setTimeout(function () {
+      var b = big.getBoundingClientRect(), t = target.getBoundingClientRect();
+      var sc = t.width / b.width;
+      var dx = (t.left + t.width / 2) - (b.left + b.width / 2), dy = (t.top + t.height / 2) - (b.top + b.height / 2);
+      var ease = "cubic-bezier(.65,0,.25,1)", dur = 850;
+      big.getAnimations().forEach(function (a) { a.cancel(); });
+      big.style.opacity = 1; big.style.filter = "none";
+      var move = big.animate([{ transform: "translate(0,0) scale(1)" }, { transform: "translate(" + dx + "px," + dy + "px) scale(" + sc + ")" }], { duration: dur, easing: ease, fill: "forwards" });
+      ov.animate([{ backgroundColor: "rgba(10,13,18,1)" }, { backgroundColor: "rgba(10,13,18,0)" }], { duration: dur, easing: ease, fill: "forwards" });
+      move.onfinish = done;
+    }, 1300);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", run); else run();
+  setTimeout(done, 5000); // safety net
+})();
+</script>
 <header>
   <h1><img src="icons/logo.png" alt="">IPB Songs - YoSoy</h1>
   <div class="tabs">
@@ -507,6 +543,13 @@ async function initCloud() {
 
 render();
 initCloud();
+// Coming back to the app after being away: reload so it shows the latest version (and replays the opening animation).
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) hiddenAt = Date.now();
+  else if (hiddenAt && Date.now() - hiddenAt > 30000) location.reload();
+});
+window.addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
 </body>
