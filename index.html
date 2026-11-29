@@ -17,7 +17,7 @@
   body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
   header { background:#0a0d12; border-bottom:1px solid var(--line); color:var(--ink); padding:max(14px, env(safe-area-inset-top)) 16px 14px; position:sticky; top:0; z-index:10; }
   header h1 { margin:0 0 10px; font-size:1.15rem; display:flex; align-items:center; gap:10px; }
-  header h1 img { height:36px; width:auto; }
+  header h1 img { height:46px; width:auto; }
   .tabs { display:flex; gap:8px; }
   .tab { flex:1; padding:10px; border:0; border-radius:8px; font-size:1rem; font-weight:600; cursor:pointer; background:var(--raise); color:#aab2c5; }
   .tab.active.fast { background:var(--fast); color:#1a1405; }
@@ -82,10 +82,10 @@
   .sub { margin:14px 4px 6px; font-weight:700; color:var(--muted); }
   /* opening splash: logo appears centered, then glides up into the header */
   #splash { position:fixed; inset:0; z-index:100; background:#0a0d12; display:flex; align-items:center; justify-content:center; animation:splashSafety 0s 4s forwards; }
-  #splash img { width:min(52vw,240px); height:auto; opacity:0; transform:scale(.88); will-change:transform,opacity; animation:splashIn .7s .1s ease-out forwards, splashGlow 1.6s .8s ease-in-out infinite alternate; }
+  #splash img { width:min(68vw,340px); height:auto; opacity:0; transform:scale(.88); will-change:transform,opacity; animation:splashIn .7s .1s ease-out forwards, splashGlow 1.6s .8s ease-in-out infinite alternate; }
   html.splashing header h1 img { opacity:0; }
   @keyframes splashIn { to { opacity:1; transform:scale(1); } }
-  @keyframes splashGlow { from { filter:drop-shadow(0 0 4px rgba(212,166,42,.15)); } to { filter:drop-shadow(0 0 22px rgba(212,166,42,.55)); } }
+  @keyframes splashGlow { from { filter:drop-shadow(0 0 4px rgba(255,255,255,.08)); } to { filter:drop-shadow(0 0 22px rgba(255,255,255,.35)); } }
   @keyframes splashSafety { to { visibility:hidden; } }
   @media (prefers-reduced-motion: reduce) { #splash img { animation:splashIn .2s forwards; } }
   body:not(.is-host) .host-only { display:none !important; }
