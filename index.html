@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Worship Song List</title>
+<style>
+  :root { --bg:#f4f5f9; --card:#fff; --ink:#1d2433; --muted:#6b7385; --accent:#4c5fd5; --fast:#e8590c; --slow:#1c7ed6; --line:#e3e6ee; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--ink); color:#fff; padding:14px 16px; position:sticky; top:0; z-index:10; }
+  header h1 { margin:0 0 10px; font-size:1.15rem; }
+  .tabs { display:flex; gap:8px; }
+  .tab { flex:1; padding:10px; border:0; border-radius:8px; font-size:1rem; font-weight:600; cursor:pointer; background:#39435a; color:#cfd5e4; }
+  .tab.active.fast { background:var(--fast); color:#fff; }
+  .tab.active.slow { background:var(--slow); color:#fff; }
+  main { max-width:760px; margin:0 auto; padding:14px; }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+  .bar input[type=search] { flex:1; min-width:140px; }
+  input, select, button { font:inherit; }
+  input[type=text], input[type=search], select { padding:10px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); }
+  button { cursor:pointer; }
+  .btn { padding:10px 14px; border:0; border-radius:8px; background:var(--accent); color:#fff; font-weight:600; }
+  .btn.ghost { background:#e6e9f5; color:var(--accent); }
+  .btn.danger { background:#fde8e8; color:#c92a2a; }
+  .add { background:var(--card); border-radius:12px; padding:12px; margin-bottom:14px; display:flex; gap:8px; flex-wrap:wrap; box-shadow:0 1px 3px rgba(0,0,0,.06); }
+  .add input[type=text] { flex:2; min-width:160px; }
+  .add select { flex:1; min-width:90px; }
+  .keybar { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+  .chip { padding:6px 12px; border-radius:999px; background:#fff; border:1px solid var(--line); font-weight:600; font-size:.9rem; text-decoration:none; color:var(--ink); }
+  .chip.empty { opacity:.4; }
+  section.key { background:var(--card); border-radius:12px; margin-bottom:12px; overflow:hidden; box-shadow:0 1px 3px rgba(0,0,0,.06); }
+  section.key h2 { margin:0; padding:10px 14px; font-size:1.05rem; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--line); }
+  body.fast section.key h2 { background:#fff1e6; }
+  body.slow section.key h2 { background:#e7f1fc; }
+  .count { font-size:.8rem; color:var(--muted); font-weight:500; }
+  ul { list-style:none; margin:0; padding:0; }
+  li { display:flex; align-items:center; gap:8px; padding:10px 14px; border-bottom:1px solid var(--line); }
+  li:last-child { border-bottom:0; }
+  li .title { flex:1; }
+  li .act { display:flex; gap:6px; }
+  li .act button { padding:6px 10px; border:0; border-radius:6px; background:#eef0f6; font-size:.85rem; }
+  li .act .del { color:#c92a2a; }
+  .none { padding:10px 14px; color:var(--muted); font-style:italic; }
+  dialog { border:0; border-radius:14px; padding:18px; width:min(420px,92vw); }
+  dialog::backdrop { background:rgba(0,0,0,.4); }
+  dialog label { display:block; font-size:.85rem; color:var(--muted); margin:10px 0 4px; }
+  dialog input, dialog select { width:100%; }
+  .row { display:flex; gap:8px; margin-top:16px; justify-content:flex-end; }
+  footer { text-align:center; color:var(--muted); font-size:.8rem; padding:20px; }
+</style>
+</head>
+<body class="fast">
+<header>
+  <h1>🎵 Worship Song List</h1>
+  <div class="tabs">
+    <button class="tab fast active" data-tempo="fast">Fast Songs</button>
+    <button class="tab slow" data-tempo="slow">Slow Songs</button>
+  </div>
+</header>
+
+<main>
+  <form class="add" id="addForm">
+    <input type="text" id="newTitle" placeholder="Add a song title…" required autocomplete="off">
+    <select id="newKey"></select>
+    <button class="btn" type="submit">Add</button>
+  </form>
+
+  <div class="bar">
+    <input type="search" id="search" placeholder="Search songs…">
+    <button class="btn ghost" id="exportBtn">Backup</button>
+    <button class="btn ghost" id="importBtn">Restore</button>
+    <input type="file" id="importFile" accept="application/json" hidden>
+  </div>
+
+  <nav class="keybar" id="keybar"></nav>
+  <div id="lists"></div>
+</main>
+
+<footer>Songs save automatically on this device. Use Backup to keep a copy or move to another device.</footer>
+
+<dialog id="editDlg">
+  <form method="dialog" id="editForm">
+    <h3 style="margin:0">Edit song</h3>
+    <label for="editTitle">Title</label>
+    <input type="text" id="editTitle" required>
+    <label for="editKey">Key</label>
+    <select id="editKey"></select>
+    <label for="editTempo">List</label>
+    <select id="editTempo">
+      <option value="fast">Fast</option>
+      <option value="slow">Slow</option>
+    </select>
+    <div class="row">
+      <button type="button" class="btn ghost" id="editCancel">Cancel</button>
+      <button type="submit" class="btn">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const KEYS = ["C","C#/Db","D","D#/Eb","E","F","F#/Gb","G","G#/Ab","A","A#/Bb","B"];
+const STORE = "worshipSongs.v1";
+let songs = load();
+let tempo = "fast";
+let editingId = null;
+
+function load() {
+  try { return JSON.parse(localStorage.getItem(STORE)) || []; } catch { return []; }
+}
+function save() { localStorage.setItem(STORE, JSON.stringify(songs)); }
+const $ = s => document.querySelector(s);
+const esc = s => s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const byTitle = (a,b) => a.title.localeCompare(b.title, undefined, {sensitivity:"base"});
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+
+function fillKeys(sel) { sel.innerHTML = KEYS.map(k => `<option>${k}</option>`).join(""); }
+fillKeys($("#newKey")); fillKeys($("#editKey"));
+
+function render() {
+  document.body.className = tempo;
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tempo === tempo));
+  const q = $("#search").value.trim().toLowerCase();
+  const list = songs.filter(s => s.tempo === tempo && (!q || s.title.toLowerCase().includes(q)));
+  $("#keybar").innerHTML = KEYS.map((k,i) => {
+    const n = list.filter(s => s.key === k).length;
+    return `<a class="chip ${n ? "" : "empty"}" href="#key-${i}">${esc(k)}</a>`;
+  }).join("");
+  $("#lists").innerHTML = KEYS.map((k,i) => {
+    const items = list.filter(s => s.key === k).sort(byTitle);
+    if (q && !items.length) return "";
+    const body = items.length
+      ? `<ul>${items.map(s => `<li><span class="title">${esc(s.title)}</span><span class="act"><button data-edit="${s.id}">Edit</button><button class="del" data-del="${s.id}">✕</button></span></li>`).join("")}</ul>`
+      : `<div class="none">No songs yet</div>`;
+    return `<section class="key" id="key-${i}"><h2>Key of ${esc(k)}<span class="count">${items.length} song${items.length===1?"":"s"}</span></h2>${body}</section>`;
+  }).join("");
+}
+
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => { tempo = t.dataset.tempo; render(); });
+$("#search").oninput = render;
+
+$("#addForm").onsubmit = e => {
+  e.preventDefault();
+  const title = $("#newTitle").value.trim();
+  if (!title) return;
+  const key = $("#newKey").value;
+  if (songs.some(s => s.tempo === tempo && s.key === key && s.title.toLowerCase() === title.toLowerCase())) {
+    alert(`"${title}" is already in ${key} (${tempo}).`); return;
+  }
+  songs.push({ id: uid(), title, key, tempo });
+  save();
+  $("#newTitle").value = "";
+  $("#newTitle").focus();
+  render();
+};
+
+$("#lists").onclick = e => {
+  const ed = e.target.closest("[data-edit]"), del = e.target.closest("[data-del]");
+  if (ed) {
+    const s = songs.find(x => x.id === ed.dataset.edit);
+    editingId = s.id;
+    $("#editTitle").value = s.title; $("#editKey").value = s.key; $("#editTempo").value = s.tempo;
+    $("#editDlg").showModal();
+  } else if (del) {
+    const s = songs.find(x => x.id === del.dataset.del);
+    if (confirm(`Remove "${s.title}"?`)) { songs = songs.filter(x => x !== s); save(); render(); }
+  }
+};
+
+$("#editCancel").onclick = () => $("#editDlg").close();
+$("#editForm").onsubmit = () => {
+  const s = songs.find(x => x.id === editingId);
+  if (!s) return;
+  s.title = $("#editTitle").value.trim() || s.title;
+  s.key = $("#editKey").value;
+  s.tempo = $("#editTempo").value;
+  save();
+  tempo = s.tempo; // follow the song if it moved lists
+  render();
+};
+
+$("#exportBtn").onclick = () => {
+  const blob = new Blob([JSON.stringify(songs, null, 2)], {type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "worship-songs-" + new Date().toISOString().slice(0,10) + ".json";
+  a.click(); URL.revokeObjectURL(a.href);
+};
+$("#importBtn").onclick = () => $("#importFile").click();
+$("#importFile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    if (!Array.isArray(data) || !data.every(s => s.title && KEYS.includes(s.key) && (s.tempo==="fast"||s.tempo==="slow"))) throw 0;
+    if (!confirm(`Replace your current list with ${data.length} songs from this backup?`)) return;
+    songs = data.map(s => ({ id: s.id || uid(), title: s.title, key: s.key, tempo: s.tempo }));
+    save(); render();
+  } catch { alert("That file isn't a valid song backup."); }
+  e.target.value = "";
+};
+
+render();
+</script>
+</body>
+</html>
